@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BibexPy-Lite — interactive WoS + Scopus merge (Smart Merge, DOI-based dedup).
+"""BibexPy-Lite — interactive WoS + Scopus merge (Smart Merge, same matching as BibexPy).
 
 v1-style terminal workflow, merge-only (no enrichment, no API):
 
