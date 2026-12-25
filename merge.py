@@ -10,7 +10,7 @@ Project layout (same idea as BibexPy v1):
     Workspace/
       <Your Project>/
         Data/
-          *.txt   (Web of Science plain-text exports — one or more)
+          *.txt   (Web of Science plain-text exports — one or more; .isi too)
           *.csv   (Scopus CSV exports — one or more)
 
 You pick a project from a numbered menu; the tool reads every WoS/Scopus file in
@@ -20,14 +20,15 @@ Analysis_<...> folder inside the project.
 
 from __future__ import annotations
 
-import glob
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
 from bibexpy_lite import read_scopus, read_wos, smart_merge, write_excel, write_vosviewer
+from bibexpy_lite.export import write_table
 
 try:
     from colorama import Fore, Style, init as _color_init
@@ -55,8 +56,10 @@ def _warn(msg: str) -> None:
 
 def _find_inputs(data_dir: str) -> tuple[list[str], list[str]]:
     """Return (wos_txt_files, scopus_csv_files) inside a project's Data/ folder."""
-    wos = sorted(glob.glob(os.path.join(data_dir, "*.txt")))
-    scp = sorted(glob.glob(os.path.join(data_dir, "*.csv")))
+    # The same files and the same order as BibexPy: the order decides the record keys
+    files = sorted(p for p in Path(data_dir).iterdir() if p.is_file())
+    wos = [str(p) for p in files if p.suffix.lower() in (".txt", ".isi")]
+    scp = [str(p) for p in files if p.suffix.lower() == ".csv"]
     return wos, scp
 
 
@@ -72,7 +75,7 @@ def run_project(project_dir: str) -> str:
 
     wos_files, scp_files = _find_inputs(data_dir)
     if not wos_files and not scp_files:
-        raise FileNotFoundError(f"No .txt (WoS) or .csv (Scopus) files in {data_dir}")
+        raise FileNotFoundError(f"No .txt / .isi (WoS) or .csv (Scopus) files in {data_dir}")
 
     _info("\nReading input files...")
     if wos_files:
@@ -98,17 +101,15 @@ def run_project(project_dir: str) -> str:
 
     merged_xlsx = os.path.join(out_dir, "Merged.xlsx")
     merged_txt = os.path.join(out_dir, "Merged_Vos.txt")
-    write_excel(res.merged, merged_xlsx)
+    cut = {"Merged.xlsx": write_excel(res.merged, merged_xlsx)}
     write_vosviewer(res.merged, merged_txt)
 
-    if not res.borderline.empty:
-        res.borderline.to_excel(os.path.join(out_dir, "Borderline_Uncertain.xlsx"), index=False)
-    if not res.conflicts.empty:
-        res.conflicts.to_excel(os.path.join(out_dir, "Conflict_Log.xlsx"), index=False)
-    if not res.lost_wos.empty:
-        res.lost_wos.to_excel(os.path.join(out_dir, "Lost_WoS.xlsx"), index=False)
-    if not res.lost_scopus.empty:
-        res.lost_scopus.to_excel(os.path.join(out_dir, "Lost_Scopus.xlsx"), index=False)
+    for name, table in (("Borderline_Uncertain.xlsx", res.borderline),
+                        ("Conflict_Log.xlsx", res.conflicts),
+                        ("Lost_WoS.xlsx", res.lost_wos),
+                        ("Lost_Scopus.xlsx", res.lost_scopus)):
+        if not table.empty:
+            cut[name] = write_table(table, os.path.join(out_dir, name))
     pd.DataFrame([res.stats]).to_excel(os.path.join(out_dir, "Statistics.xlsx"), index=False)
 
     s = res.stats
@@ -121,12 +122,19 @@ def run_project(project_dir: str) -> str:
     print(f"  Duplicates removed: {s['duplicates_removed']} ({s['dedup_rate'] * 100:.1f}%)")
     print(f"  Unique records    : {s['merged_count']}")
     print(f"  Borderline (kept separate, review): {s['borderline_count']}")
+    if s["borderline_left_out"]:
+        print(f"  Further pairs with the same title under another first author, not listed: "
+              f"{s['borderline_left_out']}")
     print(f"  Lost (WoS / Scopus): {s['lost_wos_count']} / {s['lost_scopus_count']}")
     print(f"  Cited references normalized (Scopus -> WoS grammar): {s['cr_normalized']}")
     if res.match_stages:
         print("  Match stages:")
         for label, n in sorted(res.match_stages.items(), key=lambda x: -x[1]):
             print(f"    - {label}: {n}")
+    for name, n in cut.items():
+        if n:
+            _warn(f"  {n} cell(s) in {name} cut at Excel's limit of 32,767 characters "
+                  "(Merged_Vos.txt has the full text)")
     _ok(f"\nOutput folder: {out_dir}")
     print("  - Merged.xlsx           (deduplicated dataset, biblioshiny-ready)")
     print("      starts with a UID column (record key 1..N)")

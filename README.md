@@ -18,7 +18,7 @@
 
 <p align="center">
   <strong>▶ Merge Web of Science + Scopus in Google Colab — nothing to install.</strong><br>
-  <a href="https://colab.research.google.com/github/bcankara/BibexPy-Lite/blob/main/BibexPy_Lite.ipynb"><b>Open the notebook</b></a> → run cell 1 → run cell 2 → pick your project.
+  <a href="https://colab.research.google.com/github/bcankara/BibexPy-Lite/blob/main/BibexPy_Lite.ipynb"><b>Open the notebook</b></a> → run step 1 (Setup) → run step 3 (Merge) → pick your project.
 </p>
 
 A **lightweight, terminal / Colab** tool that merges **Web of Science + Scopus**
@@ -37,28 +37,46 @@ run in Google Colab or a terminal, the way BibexPy v1 worked.
 
 ---
 
-## Smart Merge in one line
+**Version 1.5.0** — the code is copied from BibexPy 2.4.4.
 
-Records are matched in stages: **negative rules → DOI exact → PMID exact →
-Title+Year+Surname → Journal+Volume+Pages → borderline**. **DOI is
-determinative** — two records whose normalized DOIs differ are *never* the same
-publication (no auto-merge, no false dedup). The one exception is a DOI that two
-indexers wrote with different separators, such as `jogh.12-05057` vs
-`JOGH.12.05057`: that only lifts the veto — the DOI is not counted as evidence,
-so the pair must still match on PMID, title + year + first author, or journal +
-volume + pages. Candidate pairs are compared across neighbouring years, so a
-record indexed a year apart (early access vs print) is still found. Field values are combined with
-fixed per-field source preferences (e.g. abstract/authors from Scopus, citations
-from Web of Science).
+## What changed in 1.5.0
 
-Uncertain pairs (title similarity 0.80–0.92) are **kept separate** and written
-to `Borderline_Uncertain.xlsx` for you to review manually.
+- The shared code is now copied from BibexPy by a script instead of by hand.
+- Conversion: accented and non-Latin letters are kept; name suffixes (Jr, III) stay with
+  the name; every column of every Scopus file is kept; `;` inside a DOI in a cited
+  reference no longer splits it.
+- Matching: without a shared DOI or PMID, a different volume or issue, another journal or a
+  correction / reply notice now keeps a pair from being merged automatically.
+- Outputs: the same writers as BibexPy's "wos" and "xlsx" exports. `C1` in `Merged_Vos.txt`
+  lists the addresses of a record; no author is made up for an address.
+- A file that holds no records is refused with its name, not skipped.
+- WoS files ending in `.isi` are read too.
+- The Scopus columns `Art. No.`, `ISSN`, `Page start`, `Page end` and `PubMed ID` of
+  `Merged.xlsx` are now in the standard columns `AR`, `SN` (`EI` for an electronic ISSN),
+  `BP`, `EP` and `PM`.
+- `Merged_Vos.txt` now also carries pages, issue, PubMed id, open access, ORCID and
+  ResearcherID. Most empty tags are gone; an empty `AU`, `DE` or `ID` line can remain.
+- `pyarrow` is a new requirement.
 
-**Cited references are normalized:** Scopus-format references are rewritten
-into Web of Science grammar (`AUTHOR IN, YEAR, SOURCE, Vn, Pn`) and WoS author
-spellings are unified, so VOSviewer can match references across both sources
-in citation, co-citation and bibliographic coupling networks. Missing `NR`
-(reference counts) are filled in.
+Results differ from 1.4.0 on the same input.
+
+## Smart Merge in short
+
+Records are matched in stages: **DOI → PMID → title + year + first author →
+journal + volume + pages → borderline**. **DOI is determinative**: two records whose
+normalized DOIs differ are never the same publication. The one exception is a DOI that two
+indexers wrote with different separators, such as `jogh.12-05057` vs `JOGH.12.05057`: the
+DOI then does not count, and the pair must match on the other evidence. Candidate pairs are
+compared across neighbouring years. Field values are combined with fixed per-field source
+preferences (abstract and authors from Scopus, citations from Web of Science).
+
+Uncertain pairs are **kept separate** and written to `Borderline_Uncertain.xlsx` for you to
+review. When many records share one title under different first authors, at most three such
+pairs are listed per record; the console says how many were left out.
+
+**Cited references are normalized:** Scopus references are rewritten into Web of Science
+grammar (`AUTHOR IN, YEAR, SOURCE, Vn, Pn`), so VOSviewer can match references across both
+sources. Missing `NR` (reference counts) are filled in.
 
 ---
 
@@ -67,9 +85,9 @@ in citation, co-citation and bibliographic coupling networks. Missing `NR`
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bcankara/BibexPy-Lite/blob/main/BibexPy_Lite.ipynb)
 
 1. Click the badge → the notebook opens in Colab.
-2. Run **cell 1** (setup) and **cell 2** (merge) — pick your project from the menu.
-3. Try the bundled **Sample Project**, or upload your own WoS `.txt` + Scopus `.csv`
-   with the optional cell, then run cell 2.
+2. Run step 1 (Setup), then step 3 (Merge) and pick your project from the menu.
+3. Try the bundled **Sample Project**. To use your own WoS `.txt` + Scopus `.csv` files,
+   run step 2 (optional) before step 3. Step 4 downloads the results.
 
 Results are saved under `Workspace/<project>/Analysis_<timestamp>/`.
 
@@ -99,8 +117,8 @@ results are written to `Workspace/My Project/Analysis_<timestamp>/`:
 
 | File | Description |
 |------|-------------|
-| `Merged.xlsx` | Final deduplicated dataset (includes `SR` / `SR_FULL`, so biblioshiny can import it directly). Starts with a `UID` column: a sequential record key 1..N, numbered like BibexPy 2.4 on the same input and assigned once per run |
-| `Merged_Vos.txt` | WoS-tagged text for VOSviewer / biblioshiny |
+| `Merged.xlsx` | Final deduplicated dataset (includes `SR` / `SR_FULL`, so biblioshiny can import it directly). Starts with a `UID` column: a sequential record key 1..N, assigned once per run (the same numbers as in BibexPy 2.4.4; BibexPy 2.4.3 and older number differently) |
+| `Merged_Vos.txt` | WoS-tagged text for VOSviewer / biblioshiny (BibexPy's "wos" export) |
 | `Borderline_Uncertain.xlsx` | Uncertain pairs kept separate (review); `wos_uid` / `scp_uid` are the `UID`s of both rows in `Merged.xlsx` |
 | `Conflict_Log.xlsx` | Field conflicts resolved during merge |
 | `Lost_WoS.xlsx` / `Lost_Scopus.xlsx` | Records with no match (`UID` = their key in `Merged.xlsx`) |
@@ -125,23 +143,36 @@ print(res.borderline)       # uncertain pairs
 
 ## Python and pandas support
 
-BibexPy-Lite 1.4.x runs on both pandas 2.2+ and pandas 3 and gives identical results on either
-(same merged records, same upper-casing, same column order). pandas 2 is no longer developed
+BibexPy-Lite 1.5.0 runs on both pandas 2.2+ and pandas 3 and gives identical results on either. pandas 2 is no longer developed
 (the last release, 2.3.3, came out in September 2025) and has no installers for Python 3.15
-and later. This is a transition period: 1.4.x keeps supporting pandas 2 for now, but a later
+and later. This is a transition period: 1.5.x keeps supporting pandas 2 for now, but a later
 Lite release, together with BibexPy 2.5, will require pandas 3 and therefore Python 3.11 or
-newer. If you are on Python 3.10, you can keep using 1.4.x.
+newer. If you are on Python 3.10, you can keep using 1.5.x.
 
 ## Relationship to the main BibexPy
 
-The Smart Merge algorithm here (`bibexpy_lite/smart_merge.py`) is a **vendored
-copy** of the canonical implementation in
-[BibexPy](https://github.com/bcankara/BibexPy) (`apps/api/services/smart_merger.py`).
-The algorithm is the single source of truth there; this repo keeps a copy so it
-can run with no web dependencies. They are kept in sync (manually — there is no
-automatic sync between the repositories) and produce identical merge results.
-`bibexpy_lite/cr_normalize.py` is likewise an unmodified copy of BibexPy's
-`packages/bibex_core/cr_normalize.py`.
+`bibexpy_lite/_bibexpy/` holds code copied from
+[BibexPy](https://github.com/bcankara/BibexPy): the two parsers, the matching rules, the
+CR normalization and the two export writers. Do not edit it here. After a change in BibexPy:
+
+```bash
+python tools/sync_from_bibexpy.py <path to the BibexPy repository>          # copy
+python tools/sync_from_bibexpy.py <path to the BibexPy repository> --check  # compare only
+python -m pytest                                                            # needs pytest
+```
+
+Whole files are copied with only their import lines changed; from BibexPy's server modules
+the script takes the functions it needs by name, source text unchanged, and stops if a name
+is gone, a needed one is missing or an imported module is not copied. The order of the merge
+steps (`bibexpy_lite/smart_merge.py`), the reading (`parsers.py`) and the writing
+(`export.py`) follow BibexPy by hand; the script reports "Flow changed" when the BibexPy
+function behind one of them has changed.
+
+Compared with BibexPy on five real dataset pairs and the sample project, on pandas 2.2 and
+3: the same records, pairs, review pairs and cell values, a byte-identical "wos" text file
+and a cell-by-cell equal xlsx. The one intended difference: Lite puts `UID` in the first
+column. With only one source (WoS or Scopus) the two differ: Lite still removes duplicates
+within that source, BibexPy takes it as it is.
 
 ## Citation
 

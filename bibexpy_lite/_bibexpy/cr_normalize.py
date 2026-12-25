@@ -1,3 +1,5 @@
+# Copied from BibexPy 2.4.4: packages/bibex_core/cr_normalize.py
+# Do not edit: change BibexPy, then run tools/sync_from_bibexpy.py.
 """Cited-reference (CR) normalization — Scopus grammar rewritten as WoS grammar.
 
 Why this module exists
@@ -369,6 +371,20 @@ def _is_wos_cell(cell: str) -> bool:
 
 # ── Public API ───────────────────────────────────────────────────────────
 
+# The ";" of a SICI DOI ("10.1002/(SICI)...3.0.CO;2-Z", also "...2.0.CO;2" without a check
+# character) belongs to its reference. It is held as "\0" while a cell is taken apart.
+_SICI_SEMICOLON = re.compile(
+    r"(?<=\d\.(?:CO|TX));(?=\s*2(?:-[A-Z0-9#-]|\s*(?:[;,.\])]|$)))", re.IGNORECASE)
+
+
+def split_refs(cr: str) -> list[str]:
+    """The references of a (normalized) CR cell."""
+    if not isinstance(cr, str):
+        return []
+    parts = _SICI_SEMICOLON.sub("\0", cr).split(";")
+    return [p.strip().replace("\0", ";") for p in parts if p.strip()]
+
+
 def normalize_cr(cr: str) -> str:
     """Rewrite a CR cell into Web of Science reference grammar.
 
@@ -388,6 +404,10 @@ def normalize_cr(cr: str) -> str:
             return ""
         cr = str(cr)
 
+    return _normalize_cell(_SICI_SEMICOLON.sub("\0", cr)).replace("\0", ";")
+
+
+def _normalize_cell(cr: str) -> str:
     stripped = cr.strip()
     if not stripped or stripped.lower() == "nan":
         return ""
@@ -417,6 +437,4 @@ def normalize_cr(cr: str) -> str:
 
 def count_refs(cr: str) -> int:
     """Count the references in a (normalized) CR cell — used to fill ``NR``."""
-    if cr is None or not isinstance(cr, str):
-        return 0
-    return sum(1 for part in cr.split(";") if part.strip())
+    return len(split_refs(cr))
